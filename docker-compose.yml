@@ -1,0 +1,52 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      HTTP_ADDR: ":8080"
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:?set RABBITMQ_DEFAULT_USER in .env}:${RABBITMQ_DEFAULT_PASS:?set RABBITMQ_DEFAULT_PASS in .env}@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-search.events}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-top-req-service.search-events}
+      RABBITMQ_ROUTING_KEY: ${RABBITMQ_ROUTING_KEY:-search.query.created}
+      RABBITMQ_PREFETCH: ${RABBITMQ_PREFETCH:-100}
+      RABBITMQ_RECONNECT_MIN: ${RABBITMQ_RECONNECT_MIN:-1s}
+      TOP_WINDOW_SIZE: ${TOP_WINDOW_SIZE:-5m}
+      TOP_FUTURE_TOLERANCE: ${TOP_FUTURE_TOLERANCE:-10s}
+      TOP_REFRESH_INTERVAL: ${TOP_REFRESH_INTERVAL:-1s}
+      TOP_MAX_CACHED_TOP: ${TOP_MAX_CACHED_TOP:-1000}
+      TOP_DEFAULT_LIMIT: ${TOP_DEFAULT_LIMIT:-10}
+      TOP_MAX_LIMIT: ${TOP_MAX_LIMIT:-1000}
+      TOP_PER_ACTOR_QUERY_LIMIT: ${TOP_PER_ACTOR_QUERY_LIMIT:-3}
+      TOP_ANONYMOUS_ACTOR_QUERY_LIMIT: ${TOP_ANONYMOUS_ACTOR_QUERY_LIMIT:-1}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?set RABBITMQ_DEFAULT_PASS in .env}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+volumes:
+  rabbitmq-data:
